@@ -1,5 +1,6 @@
 # ---- imports you likely already have ----
 import os, time
+import logging
 import torch
 from torch.utils.data import DataLoader
 import torchvision
@@ -48,6 +49,23 @@ model.roi_heads.box_predictor = FastRCNNPredictor(in_features, num_classes)
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 model.to(device)
 
+# --- logging: write key metrics to `training.log` and also output to console
+log_file = "training.log"
+logger = logging.getLogger("tbx_train")
+logger.setLevel(logging.INFO)
+if not logger.handlers:
+    # Console handler
+    ch = logging.StreamHandler()
+    ch.setLevel(logging.INFO)
+    ch.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
+    logger.addHandler(ch)
+
+    # File handler (append)
+    fh = logging.FileHandler(log_file, mode="a")
+    fh.setLevel(logging.INFO)
+    fh.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
+    logger.addHandler(fh)
+
 # ========= 5) Optimizer / Scheduler =========
 params = [p for p in model.parameters() if p.requires_grad]
 optimizer = torch.optim.SGD(params, lr=0.005, momentum=0.9, weight_decay=0.0005)
@@ -79,8 +97,10 @@ for epoch in range(1, num_epochs + 1):
 
     ops = report_operating_points(fppi, sens, points=(0.5, 1.0, 2.0, 4.0, 8.0))
     auc_froc = compute_auc_froc(fppi, sens, fppi_max=8.0)
-    print(f"AUC-FROC: {auc_froc:.4f}")
-    print("Sensitivity at FPPI {0.5,1,2,4,8}:", ops)
+    # Log to file and console
+    logger.info(f"AUC-FROC: {auc_froc:.4f}")
+    logger.info("Sensitivity at FPPI {0.5,1,2,4,8}: %s", ops)
+
 
 
     # save best by train loss (or plug real metric)
@@ -90,4 +110,4 @@ for epoch in range(1, num_epochs + 1):
                     "model": model.state_dict(),
                     "optimizer": optimizer.state_dict(),
                     "lr_scheduler": lr_scheduler.state_dict()}, best_ckpt)
-        print(f"Saved checkpoint: {best_ckpt} (epoch {epoch})")
+        logger.info(f"Saved checkpoint: {best_ckpt} (epoch {epoch})")
